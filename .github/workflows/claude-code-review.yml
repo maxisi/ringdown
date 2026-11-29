@@ -10,9 +10,19 @@ on:
     #   - "src/**/*.tsx"
     #   - "src/**/*.js"
     #   - "src/**/*.jsx"
+  pull_request_target:
+    types: [opened, ready_for_review]
 
 jobs:
   claude-review:
+    # Dependabot pull_request runs cannot access Actions secrets. Use the
+    # base-repository event only for Dependabot's own branches.
+    if: |
+      (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]') ||
+      (github.event_name == 'pull_request_target' &&
+       github.actor == 'dependabot[bot]' &&
+       github.event.pull_request.user.login == 'dependabot[bot]' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||
@@ -30,6 +40,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          # pull_request_target checks out the trusted base, not the PR head.
           fetch-depth: 1
 
       - name: Run Claude Code Review
@@ -49,10 +60,12 @@ jobs:
             schedule wakeups.
 
             Steps:
-            1. Get the diff with `gh pr diff` and read the PR description with
-               `gh pr view`.
+            1. Get the diff with `gh pr diff ${{ github.event.pull_request.number }}`
+               and read the PR description with
+               `gh pr view ${{ github.event.pull_request.number }}`.
             2. For each changed file, read enough surrounding code in the
-               repository checkout to understand the context.
+               repository checkout to understand the context. The checkout
+               may be the base branch; use the diff for the PR's changes.
             3. Look for: logic errors, off-by-one errors, unhandled edge cases
                (empty inputs, zero/negative values, boundary conditions),
                incorrect API usage, type errors, security issues, and
